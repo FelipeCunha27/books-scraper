@@ -1,0 +1,77 @@
+##############################################################################
+# docker-compose.yml — Books Scraper + PostgreSQL
+#
+# Uso:
+#   docker-compose up -d db          # sobe apenas o banco
+#   docker-compose up scraper         # roda o scraper (depende do banco)
+#   docker-compose down -v            # remove tudo (incluindo volumes)
+##############################################################################
+
+version: "3.9"
+
+services:
+  # ── PostgreSQL ─────────────────────────────────────────────────────────
+  db:
+    image: postgres:16-alpine
+    container_name: books-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${DB_NAME:-books_scraper}
+      POSTGRES_USER: ${DB_USER:-scraper}
+      POSTGRES_PASSWORD: ${DB_PASSWORD:-scraper_pass}
+    ports:
+      - "${DB_PORT:-5432}:5432"
+    volumes:
+      # Persistência dos dados entre restarts
+      - pgdata:/var/lib/postgresql/data
+      # Executa schema SQL na inicialização do banco
+      - ./migrations/001_create_tables.sql:/docker-entrypoint-initdb.d/001_create_tables.sql:ro
+    networks:
+      - scraper-net
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${DB_USER:-scraper} -d ${DB_NAME:-books_scraper}"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  # ── Scraper ────────────────────────────────────────────────────────────
+  scraper:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: books-scraper
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      # Conexão com o banco (usa hostname do service 'db')
+      DB_HOST: db
+      DB_PORT: 5432
+      DB_NAME: ${DB_NAME:-books_scraper}
+      DB_USER: ${DB_USER:-scraper}
+      DB_PASSWORD: ${DB_PASSWORD:-scraper_pass}
+      DATABASE_URL: postgresql://${DB_USER:-scraper}:${DB_PASSWORD:-scraper_pass}@db:5432/${DB_NAME:-books_scraper}
+      # Configurações do scraper
+      MAX_PAGES: ${MAX_PAGES:-3}
+      REQUEST_DELAY: ${REQUEST_DELAY:-1.0}
+      HEADLESS: "true"
+      # Abacus.AI (opcional)
+      ABACUS_API_KEY: ${ABACUS_API_KEY:-}
+      ABACUS_DEPLOYMENT_ID: ${ABACUS_DEPLOYMENT_ID:-}
+    volumes:
+      # Monta diretório de dados para acesso fácil aos arquivos gerados
+      - ./data:/app/data
+    networks:
+      - scraper-net
+    # Override do CMD para incluir banco
+    command: ["--pages", "${MAX_PAGES:-3}", "--engine", "requests"]
+
+# ── Volumes nomeados ─────────────────────────────────────────────────────
+volumes:
+  pgdata:
+    driver: local
+
+# ── Rede interna ─────────────────────────────────────────────────────────
+networks:
+  scraper-net:
+    driver: bridge
