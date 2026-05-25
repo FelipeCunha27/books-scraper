@@ -1,0 +1,25 @@
+# Ignorar variáveis de ambiente e arquivos de configuração local
+.env
+
+# Ignorar ambiente virtual local
+venv/
+
+# Ignorar caches de Python
+__pycache__/
+*.py[cod]
+*.pyo
+*.pyd
+
+# Ignorar dados gerados
+data/
+
+# Ignorar arquivos de teste e build temporários
+.pytest_cache/
+
+# Ignorar arquivos de log
+*.log
+
+# Ignorar arquivos de editor / sistema
+.DS_Store
+.idea/
+.vscode/
